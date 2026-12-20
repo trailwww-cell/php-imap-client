@@ -49,38 +49,35 @@ class IncomingMessageAttachment {
      * @return string
      */
     protected function getName() {
-        // Check for different types of inline attachments.
-        if (is_object($this->_incomingObject->structure) &&
-            property_exists($this->_incomingObject->structure, 'ifdparameters') &&
-            $this->_incomingObject->structure->ifdparameters) {
-            $extended = null;
-            foreach ($this->_incomingObject->structure->dparameters as $param) {
-                $attribute = strtolower($param->attribute);
-                if ($attribute === 'filename') {
-                    $this->name = $param->value;
-                    if ($this->name !== '') {
-                        return;
-                    }
-                }
-                // RFC 2231 single-part UTF-8 filename, with optional language.
-                if ($attribute === 'filename*' && preg_match("/^utf-8'[^']*'(.+)$/i", $param->value, $matches)) {
-                    $name = rawurldecode($matches[1]);
-                    if (preg_match('~^[^/\\\\:\x00-\x1f]+$~uD', $name) && $name !== '.' && $name !== '..') {
-                        $extended = $name;
-                    }
+        $structure = $this->_incomingObject->structure;
+        if (!empty($structure->ifdparameters)) {
+            $this->name = $this->readNameParameter($structure->dparameters, 'filename');
+        }
+        if (($this->name === null || $this->name === '') && !empty($structure->ifparameters)) {
+            $this->name = $this->readNameParameter($structure->parameters, 'name') ?? $this->name;
+        }
+    }
+
+    private function readNameParameter(array $parameters, string $key): ?string {
+        $ordinary = null;
+        $extended = null;
+        foreach ($parameters as $param) {
+            $attribute = strtolower($param->attribute);
+            if ($attribute === $key) {
+                $ordinary = $param->value;
+                if ($ordinary !== '') {
+                    return $ordinary;
                 }
             }
-            $this->name = $extended ?? $this->name;
-        } elseif (is_object($this->_incomingObject->structure) &&
-            property_exists($this->_incomingObject->structure, 'ifparameters') &&
-            $this->_incomingObject->structure->ifparameters) {
-            foreach ($this->_incomingObject->structure->parameters as $param) {
-                if (strtolower($param->attribute) === 'name') {
-                    $this->name = $param->value;
-                    break;
+            // RFC 2231 single-part UTF-8 filename, with optional language.
+            if ($attribute === $key . '*' && preg_match("/^utf-8'[^']*'(.+)$/i", $param->value, $matches)) {
+                $name = rawurldecode($matches[1]);
+                if (preg_match('~^[^/\\\\:\x00-\x1f]+$~uD', $name) && $name !== '.' && $name !== '..') {
+                    $extended = $name;
                 }
             }
         }
+        return $extended ?? $ordinary;
     }
 
     /**
